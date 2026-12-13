@@ -1,0 +1,43 @@
+[project]
+name = "runpod-llm"
+dynamic = ["version"]
+description = "Daily-use CLI for RunPod: GPUs in stock, balance, pod lifecycle, and one-command vLLM or Ollama servers."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Saumalya Sarkar", email = "saumalya75@gmail.com" }]
+requires-python = ">=3.10"
+dependencies = ["runpod>=1.12,<2", "tomli>=1.1; python_version < '3.11'"]
+keywords = ["runpod", "vllm", "ollama", "llm", "openai", "gpu", "cli", "ssh-tunnel"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Development Status :: 4 - Beta",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Documentation = "https://runpod-llm.readthedocs.io/"
+
+[project.scripts]
+runpod-llm = "runpod_llm.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+docs = ["mkdocs==1.6.1", "mkdocs-material==9.7.7"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/runpod_llm/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/site", "/dist", "/.venv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
