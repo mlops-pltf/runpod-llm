@@ -30,8 +30,9 @@ IMAGE, PORT, DEFAULT_MODEL = IMAGES["vllm"], PORTS["vllm"], DEFAULT_MODELS["vllm
 DEFAULT_GPUS = ["NVIDIA L40S", "NVIDIA RTX A6000", "NVIDIA A40", "NVIDIA RTX 6000 Ada Generation"]
 # RunPod's Cloudflare proxy rejects the default Python-urllib agent (error 1010).
 USER_AGENT = f"runpod-llm/{__version__}"
-# Pods are created through the REST API: unlike the SDK's GraphQL call it can replace the image's entrypoint.
-REST_URL = "https://rest.runpod.io/v1"
+# Pods are created through the REST API (v2; v1 at rest.runpod.io was retired on 2026-11-15): unlike the SDK's
+# GraphQL call it can replace the image's entrypoint.
+API_URL = "https://api.runpod.io/v2"
 CLOUDS = ("ALL", "SECURE", "COMMUNITY")
 # Neither image ships an SSH server: install one at start, then hand over to the inference server.
 _SSHD = ("(apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server >/dev/null"
@@ -44,6 +45,10 @@ _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 
 class PodError(RuntimeError):
     pass
+
+
+class NotPlaced(PodError):
+    """RunPod could not place the pod (no capacity for that GPU type and cloud); another one may work."""
 
 
 def state_dir() -> Path:
@@ -127,16 +132,24 @@ def default_ssh_key() -> str:
 
 
 def _rest_create(body: dict) -> dict:
-    req = urllib.request.Request(f"{REST_URL}/pods", data=json.dumps(body).encode(), method="POST",
+    req = urllib.request.Request(f"{API_URL}/pods", data=json.dumps(body).encode(), method="POST",
                                  headers={"Authorization": f"Bearer {runpod.api_key}", "User-Agent": USER_AGENT,
                                           "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=60) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as exc:
-        raise PodError(f"HTTP {exc.code}: {exc.read().decode(errors='replace')[:300]}") from exc
+        raw = exc.read().decode(errors="replace")
+        try:  # RFC 9457 problem details: {"title", "status", "detail"}
+            problem = json.loads(raw)
+            detail = problem.get("detail") or problem.get("title") or raw
+        except ValueError:
+            detail = raw
+        # 400 is also a rule violation, but RunPod uses it for "could not be placed"; 409 for a full data center.
+        error = NotPlaced if exc.code in (400, 409) else PodError
+        raise error(f"HTTP {exc.code}: {str(detail)[:300]}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:
-        raise PodError(str(exc)) from exc
+        raise PodError(f"RunPod API not reachable ({API_URL}): {exc}") from exc
 
 
 @dataclass
@@ -190,23 +203,24 @@ class Pod:
         api_key = secrets.token_hex(24) if config.backend == "vllm" else "ollama"
         entrypoint, cmd, env = config.container(api_key)
         ports = [f"{PORTS[config.backend]}/http"] + (["22/tcp"] if config.ssh_key else [])
-        body = {"name": f"runpod-llm-{name}", "imageName": config.image, "gpuTypeIds": config.gpus,
-                "gpuTypePriority": "custom", "gpuCount": 1, "containerDiskInGb": config.container_disk_gb,
-                "volumeInGb": config.volume_gb, "volumeMountPath": "/workspace", "ports": ports, "env": env,
-                "dockerEntrypoint": entrypoint, "dockerStartCmd": cmd, "supportPublicIp": bool(config.ssh_key)}
-        # The REST API takes one cloud per request; ALL tries Secure Cloud first, then Community.
+        body = {"name": f"runpod-llm-{name}", "image": config.image, "disk": config.container_disk_gb,
+                "mounts": {"persistent": {"size": config.volume_gb, "path": "/workspace"}}, "ports": ports, "env": env}
+        # An empty entrypoint or command keeps the image's own; in the API, [] would clear it.
+        body.update({key: value for key, value in (("entrypoint", entrypoint), ("cmd", cmd)) if value})
+        # The API takes one GPU type and one cloud per request; ALL tries Secure Cloud first, then Community.
         for cloud in ("SECURE", "COMMUNITY") if config.cloud == "ALL" else (config.cloud,):
-            log(f"Requesting {', '.join(config.gpus)} ({cloud}) ...")
-            try:
-                created = _rest_create({**body, "cloudType": cloud})
-            except PodError as exc:  # usually no capacity for any GPU in the list
-                log(f"  not available: {exc}")
-                continue
-            gpu = (created.get("gpu") or {}).get("displayName") or (created.get("machine") or {}).get("gpuTypeId")
-            pod = cls(name=name, pod_id=created["id"], api_key=api_key, model=config.model, gpu=gpu or "?",
-                      backend=config.backend, ssh_key=config.ssh_key)
-            pod.save()
-            return pod
+            for gpu_type in config.gpus:
+                log(f"Requesting {gpu_type} ({cloud}) ...")
+                try:
+                    created = _rest_create({**body, "gpu": {"id": gpu_type, "count": 1}, "cloud": cloud})
+                except NotPlaced as exc:
+                    log(f"  not available: {exc}")
+                    continue
+                gpu = (created.get("gpu") or {}).get("id") or gpu_type
+                pod = cls(name=name, pod_id=created["id"], api_key=api_key, model=config.model, gpu=gpu,
+                          backend=config.backend, ssh_key=config.ssh_key)
+                pod.save()
+                return pod
         raise PodError("no GPU type in the list had capacity; try later, another --cloud, or other --gpu types")
 
     def info(self) -> dict | None:

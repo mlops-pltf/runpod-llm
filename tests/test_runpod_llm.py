@@ -21,9 +21,12 @@ def fake_runpod(monkeypatch):
 
     def rest_create(body):
         calls.append(body)
-        if body["gpuTypeIds"] == ["busy"] or (body["cloudType"] == "SECURE" and "community-only" in body["gpuTypeIds"]):
-            raise PodError("HTTP 500: no instances available")
-        return {"id": "abc123", "gpu": {"displayName": body["gpuTypeIds"][-1]}}
+        gpu = body["gpu"]["id"]
+        if gpu == "busy" or (body["cloud"] == "SECURE" and gpu == "community-only"):
+            raise podmod.NotPlaced("HTTP 400: could not be placed")
+        if gpu == "forbidden":
+            raise PodError("HTTP 401: unauthorized")
+        return {"id": "abc123", "gpu": {"id": gpu, "count": 1}}
 
     monkeypatch.setattr(podmod, "_rest_create", rest_create)
     monkeypatch.setattr(podmod.runpod, "terminate_pod", lambda pid: calls.append(("terminate", pid)))
@@ -50,11 +53,13 @@ def test_vllm_args():
 
 def test_create_falls_back_and_saves(fake_runpod, home):
     pod = Pod.create("t", PodConfig(gpus=["community-only", "NVIDIA L40S"]), log=lambda m: None)
-    assert [c["cloudType"] for c in fake_runpod] == ["SECURE", "COMMUNITY"]
+    assert [(c["cloud"], c["gpu"]["id"]) for c in fake_runpod] == [("SECURE", "community-only"),
+                                                                  ("SECURE", "NVIDIA L40S")]
     body = fake_runpod[-1]
-    assert body["gpuTypeIds"] == ["community-only", "NVIDIA L40S"] and body["gpuTypePriority"] == "custom"
+    assert body["gpu"] == {"id": "NVIDIA L40S", "count": 1} and body["image"].startswith("vllm/")
+    assert body["mounts"] == {"persistent": {"size": 60, "path": "/workspace"}} and body["disk"] == 30
     assert body["env"]["VLLM_API_KEY"] == pod.api_key and body["ports"] == ["8000/http"]
-    assert body["dockerEntrypoint"] == [] and body["dockerStartCmd"][:2] == ["--model", "Qwen/Qwen3-32B-AWQ"]
+    assert "entrypoint" not in body and body["cmd"][:2] == ["--model", "Qwen/Qwen3-32B-AWQ"]  # image's entrypoint
     assert pod.gpu == "NVIDIA L40S" and pod.ssh_key is None
     saved = home / "t.json"
     assert json.loads(saved.read_text())["pod_id"] == "abc123" and oct(saved.stat().st_mode)[-3:] == "600"
@@ -63,12 +68,32 @@ def test_create_falls_back_and_saves(fake_runpod, home):
         Pod.create("t", PodConfig(), log=lambda m: None)
 
 
+def test_create_tries_community_after_secure(fake_runpod):
+    pod = Pod.create("t", PodConfig(gpus=["community-only"]), log=lambda m: None)
+    assert [c["cloud"] for c in fake_runpod] == ["SECURE", "COMMUNITY"] and pod.gpu == "community-only"
+
+
 def test_no_capacity(fake_runpod):
     with pytest.raises(PodError, match="capacity"):
         Pod.create("t", PodConfig(gpus=["busy"]), log=lambda m: None)
-    assert Pod.names() == [] and [c["cloudType"] for c in fake_runpod] == ["SECURE", "COMMUNITY"]
+    assert Pod.names() == [] and [c["cloud"] for c in fake_runpod] == ["SECURE", "COMMUNITY"]
     with pytest.raises(PodError):
         Pod.create("c", PodConfig(gpus=["community-only"], cloud="SECURE"), log=lambda m: None)
+
+
+def test_other_errors_are_not_reported_as_no_capacity(fake_runpod):
+    with pytest.raises(PodError, match="401"):
+        Pod.create("t", PodConfig(gpus=["forbidden", "NVIDIA L40S"]), log=lambda m: None)
+    assert len(fake_runpod) == 1 and Pod.names() == []
+
+
+def test_unreachable_api_says_so(monkeypatch):
+    def fail(request, timeout):
+        raise podmod.urllib.error.URLError("nodename nor servname provided")
+
+    monkeypatch.setattr(podmod.urllib.request, "urlopen", fail)
+    with pytest.raises(PodError, match="not reachable"):
+        podmod._rest_create({"name": "x"})
 
 
 def test_bad_name():
@@ -116,8 +141,8 @@ def test_cli_up_env_down(fake_runpod, capsys, monkeypatch):
 def test_ollama_create(fake_runpod):
     pod = Pod.create("o", PodConfig(backend="ollama", gpus=["NVIDIA L40S"]), log=lambda m: None)
     call = fake_runpod[-1]
-    assert call["imageName"].startswith("ollama/ollama:") and call["ports"] == ["11434/http"]
-    assert call["dockerStartCmd"] == ["serve"] and call["env"]["OLLAMA_MODELS"] == "/workspace/ollama"
+    assert call["image"].startswith("ollama/ollama:") and call["ports"] == ["11434/http"]
+    assert call["cmd"] == ["serve"] and call["env"]["OLLAMA_MODELS"] == "/workspace/ollama"
     assert pod.model == "qwen3:32b" and pod.base_url == "https://abc123-11434.proxy.runpod.net/v1"
     assert Pod.load("o").backend == "ollama"
     assert pod.env("litellm") == {"MODEL": "ollama_chat/qwen3:32b", "API_BASE": "https://abc123-11434.proxy.runpod.net",
@@ -245,9 +270,9 @@ def ssh_key(tmp_path):
 def test_ssh_pod_runs_sshd_then_server(fake_runpod, ssh_key):
     pod = Pod.create("s", PodConfig(ssh_key=ssh_key), log=lambda m: None)
     body = fake_runpod[-1]
-    assert body["ports"] == ["8000/http", "22/tcp"] and body["supportPublicIp"] is True
-    assert body["env"]["RUNPOD_LLM_SSH_KEY"] == "ssh-ed25519 AAAA test" and body["dockerStartCmd"] == []
-    entry = body["dockerEntrypoint"]
+    assert body["ports"] == ["8000/http", "22/tcp"]
+    assert body["env"]["RUNPOD_LLM_SSH_KEY"] == "ssh-ed25519 AAAA test" and "cmd" not in body
+    entry = body["entrypoint"]
     assert entry[:2] == ["bash", "-c"] and "/usr/sbin/sshd" in entry[2]
     assert "; exec python3 -m vllm.entrypoints.openai.api_server --model Qwen/Qwen3-32B-AWQ --port 8000 " in entry[2]
     assert Pod.load("s").ssh_key == ssh_key
@@ -294,12 +319,12 @@ def test_config_files_merge(fake_runpod, home, tmp_path, monkeypatch, capsys):
 
     assert main(["up", "--name", "ol"]) == 0
     body = fake_runpod[-1]
-    assert body["cloudType"] == "SECURE" and body["gpuTypeIds"] == ["NVIDIA A40", "NVIDIA L40S"]
-    assert body["imageName"].startswith("ollama/") and body["env"]["OLLAMA_CONTEXT_LENGTH"] == "16384"
+    assert body["cloud"] == "SECURE" and body["gpu"]["id"] == "NVIDIA A40"
+    assert body["image"].startswith("ollama/") and body["env"]["OLLAMA_CONTEXT_LENGTH"] == "16384"
     assert main(["up", "--name", "v", "--gpu", "NVIDIA H100", "--max-len", "4096"]) == 0
     body = fake_runpod[-1]
-    assert body["gpuTypeIds"] == ["NVIDIA H100"] and body["imageName"].startswith("vllm/")
-    assert "4096" in body["dockerStartCmd"]
+    assert body["gpu"]["id"] == "NVIDIA H100" and body["image"].startswith("vllm/")
+    assert "4096" in body["cmd"]
     capsys.readouterr()
     assert main(["config", "--name", "ol"]) == 0
     out = capsys.readouterr().out

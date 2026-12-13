@@ -128,8 +128,9 @@ pod.terminate()
   (curl, the OpenAI SDK, LiteLLM) are fine.
 - The images are pinned (`vllm/vllm-openai:v0.11.0`, `ollama/ollama:0.12.6`); `--image` overrides them.
 - Ollama pods pull the model through the server's API once it is up; `--max-len` sets `OLLAMA_CONTEXT_LENGTH`.
-- Pods are created through RunPod's REST API (which can replace the image's start command for `--ssh`);
-  `--cloud ALL` tries Secure Cloud first, then Community.
+- Pods are created through RunPod's REST API v2 (`api.runpod.io/v2`; it can replace the image's start command for
+  `--ssh`). It takes one GPU type per request, so `up` tries the `--gpu` list in order; `--cloud ALL` tries Secure
+  Cloud first, then Community.
 
 ## Publish
 
