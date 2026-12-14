@@ -31,6 +31,9 @@ uv tool install runpod-llm      # or: pipx install runpod-llm
 
 This installs two commands that do the same thing: `runpod-llm` and the short alias `rpl`.
 
+Intel Mac: install 0.3.2 or newer. Older versions need a Rust toolchain, because their `cryptography` and `bcrypt`
+have no x86_64 macOS wheels.
+
 ## Use
 
 ```bash

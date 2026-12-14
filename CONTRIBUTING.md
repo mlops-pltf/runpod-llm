@@ -33,7 +33,7 @@ also the PyPI page.
 
 ## Release
 
-1. Bump `__version__` in `src/runpod_llm/__init__.py` and commit.
+1. Bump `__version__` in `src/runpod_llm/__init__.py`, add an entry to `CHANGELOG.md`, and commit.
 2. Build and check:
 
    ```bash
