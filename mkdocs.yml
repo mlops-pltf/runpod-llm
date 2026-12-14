@@ -1,6 +1,9 @@
 site_name: runpod-llm
 site_description: A private, OpenAI-compatible LLM server (vLLM, tool calling, API key) on a RunPod GPU pod.
 site_url: https://runpod-llm.readthedocs.io/
+repo_url: https://github.com/mlops-pltf/runpod-llm
+repo_name: mlops-pltf/runpod-llm
+edit_uri: edit/main/docs/
 copyright: Copyright &copy; 2026 Saumalya Sarkar. MIT licensed. Unofficial; not affiliated with RunPod.
 
 theme:
@@ -21,6 +24,15 @@ markdown_extensions:
   - pymdownx.highlight
   - pymdownx.superfences
   - pymdownx.tabbed: {alternate_style: true}
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/mlops-pltf/runpod-llm
+      name: Source on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/runpod-llm/
+      name: runpod-llm on PyPI
 
 nav:
   - Home: index.md

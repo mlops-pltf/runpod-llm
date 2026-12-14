@@ -25,4 +25,6 @@ It is made for testing agents and apps against open models when per-token APIs a
 You need your own RunPod account with credit and an API key: see
 [Before you start](getting-started.md#before-you-start).
 
+Package: [PyPI](https://pypi.org/project/runpod-llm/) · Source and issues: [GitHub](https://github.com/mlops-pltf/runpod-llm)
+
 Next: [Getting started](getting-started.md).
