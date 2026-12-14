@@ -134,13 +134,6 @@ pod.terminate()
   `--ssh`). It takes one GPU type per request, so `up` tries the `--gpu` list in order; `--cloud ALL` tries Secure
   Cloud first, then Community.
 
-## Publish
+## Contributing
 
-Bump `__version__` in `src/runpod_llm/__init__.py`, then:
-
-```bash
-rm -rf dist && uv build
-uv publish        # asks for a PyPI token (pypi.org → Account settings → API tokens), or set UV_PUBLISH_TOKEN
-```
-
-Then in any repository: `uv add runpod-llm` (library) or `uv tool install runpod-llm` (CLI).
+Development setup, tests, docs and releases: [CONTRIBUTING.md](https://github.com/mlops-pltf/runpod-llm/blob/main/CONTRIBUTING.md).
