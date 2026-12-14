@@ -87,6 +87,18 @@ def test_other_errors_are_not_reported_as_no_capacity(fake_runpod):
     assert len(fake_runpod) == 1 and Pod.names() == []
 
 
+def test_start_on_full_host_suggests_recreate(fake_runpod, capsys, monkeypatch):
+    def resume(pod_id, gpu_count):
+        raise podmod.runpod.error.QueryError("There are not enough free GPUs on the host machine to start this pod.")
+
+    monkeypatch.setattr(Pod, "models", lambda self, timeout=10: ["m"])
+    assert main(["up", "--name", "t"]) == 0
+    monkeypatch.setattr(podmod.runpod, "resume_pod", resume)
+    assert main(["start", "--name", "t"]) == 1
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "runpod-llm down --name t" in err and "runpod-llm up --name t" in err
+
+
 def test_unreachable_api_says_so(monkeypatch):
     def fail(request, timeout):
         raise podmod.urllib.error.URLError("nodename nor servname provided")

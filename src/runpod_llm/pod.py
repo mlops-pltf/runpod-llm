@@ -230,7 +230,15 @@ class Pod:
         runpod.stop_pod(self.pod_id)
 
     def start(self) -> None:
-        runpod.resume_pod(self.pod_id, gpu_count=1)
+        try:
+            runpod.resume_pod(self.pod_id, gpu_count=1)
+        except runpod.error.QueryError as exc:
+            # A stopped pod resumes only on its own host; once that host's GPU is taken it never comes back.
+            if "not enough free gpu" in str(exc).lower():
+                raise PodError(f"the GPU on pod {self.pod_id}'s host is taken, so it can't resume there. Recreate it on"
+                               f" another host: `runpod-llm down --name {self.name}` then `runpod-llm up --name"
+                               f" {self.name}` (the weights download again)") from exc
+            raise PodError(f"RunPod API: {exc}") from exc
 
     def terminate(self) -> None:
         runpod.terminate_pod(self.pod_id)

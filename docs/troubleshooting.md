@@ -37,3 +37,9 @@ On Community Cloud, some machines have no public IP; use `--cloud SECURE`.
 ## `config: unknown option`
 
 A key in a config file is not a long option name. `runpod-llm up --help` lists them; use `gpu`, not `gpus`.
+
+## `start`: the GPU on the pod's host is taken
+
+A stopped pod resumes only on the machine it was created on. If someone else has taken that GPU, it can't come
+back there. Recreate it: `runpod-llm down --name NAME`, then `runpod-llm up --name NAME`. The weights download
+again, and the base URL and API key change, so write the client settings out again.
