@@ -21,9 +21,12 @@ classifiers = [
 
 [project.urls]
 Documentation = "https://runpod-llm.readthedocs.io/"
+Repository = "https://github.com/mlops-pltf/runpod-llm"
+Issues = "https://github.com/mlops-pltf/runpod-llm/issues"
 
 [project.scripts]
 runpod-llm = "runpod_llm.cli:main"
+rpl = "runpod_llm.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

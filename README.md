@@ -14,6 +14,8 @@ Unofficial; not affiliated with RunPod.
 uv tool install runpod-llm      # or: pipx install runpod-llm
 ```
 
+This installs two commands that do the same thing: `runpod-llm` and the short alias `rpl`.
+
 ## Use
 
 ```bash

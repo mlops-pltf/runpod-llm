@@ -1,5 +1,7 @@
 # CLI reference
 
+`rpl` is a short alias for `runpod-llm`; every command below works with either name.
+
 Pod commands take `--name` (default `default`) to choose the pod, so several can run side by side.
 Commands that talk to RunPod need `RUNPOD_API_KEY`.
 
