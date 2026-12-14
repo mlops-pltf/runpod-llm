@@ -137,7 +137,7 @@ pod.terminate()
 - **Ollama has no API key**: anyone who has the pod's URL can use it while it runs. Use vLLM when that matters.
 - With `--ssh`, root login is by key only (yours, plus any keys in your RunPod account settings).
 - The key and pod id are stored in `~/.config/runpod-llm/<name>.json` (mode 600). Override with `RUNPOD_LLM_HOME`.
-- SSH is not started on the pod.
+- SSH is not started on the pod unless you pass `--ssh`.
 
 ## Notes
 
