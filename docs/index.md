@@ -22,4 +22,7 @@ It is made for testing agents and apps against open models when per-token APIs a
 !!! warning "Billing"
     A running pod bills per hour until you `stop` or `down` it. There is no automatic shutdown.
 
+You need your own RunPod account with credit and an API key: see
+[Before you start](getting-started.md#before-you-start).
+
 Next: [Getting started](getting-started.md).

@@ -1,5 +1,20 @@
 # Getting started
 
+## Before you start
+
+runpod-llm drives your own RunPod account; it does not provide GPUs, credit or keys. You need:
+
+- **A RunPod account with credit.** RunPod is prepaid: add credit in the console under **Billing**.
+  Pods you start are billed to that balance by the hour, and a stopped pod's volume is billed at storage rates
+  until `down`. Nothing stops automatically.
+- **A RunPod API key** with read and write access (console → **Settings → API Keys**). runpod-llm looks for it in
+  this order: the `RUNPOD_API_KEY` environment variable, then `~/.runpod/config.toml` (written by
+  `runpod config` or `runpodctl config --apiKey`).
+- **Python 3.10 or newer**, with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/) to install
+  the CLI.
+- **Only for some models and options:** a Hugging Face token in `HF_TOKEN` for gated models, and an SSH client
+  and key pair (`~/.ssh/id_ed25519`, `id_ecdsa` or `id_rsa`, or `--ssh-key`) for `--ssh`, `tunnel` and `ssh`.
+
 ## 1. Install
 
 ```bash
@@ -8,11 +23,14 @@ uv tool install runpod-llm      # or: pipx install runpod-llm
 
 ## 2. RunPod API key
 
-In the RunPod console: **Settings → API Keys → Create API Key** (read/write).
+In the RunPod console: **Settings → API Keys → Create API Key** (read/write). Then either export it:
 
 ```bash
 export RUNPOD_API_KEY=...
 ```
+
+or store it once with `runpodctl config --apiKey ...`, which writes `~/.runpod/config.toml`. Check that it works,
+for free: `runpod-llm balance`.
 
 ## 3. Start a server
 

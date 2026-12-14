@@ -8,6 +8,21 @@ required) or **Ollama**. The weights stay on a volume so restarts are quick.
 
 Unofficial; not affiliated with RunPod.
 
+## Before you start
+
+runpod-llm drives your own RunPod account; it does not provide GPUs, credit or keys. You need:
+
+- **A RunPod account with credit.** RunPod is prepaid: add credit in the console under **Billing**.
+  Pods you start are billed to that balance by the hour, and a stopped pod's volume is billed at storage rates
+  until `down`. Nothing stops automatically.
+- **A RunPod API key** with read and write access (console → **Settings → API Keys**). runpod-llm looks for it in
+  this order: the `RUNPOD_API_KEY` environment variable, then `~/.runpod/config.toml` (written by
+  `runpod config` or `runpodctl config --apiKey`).
+- **Python 3.10 or newer**, with [uv](https://docs.astral.sh/uv/) or [pipx](https://pipx.pypa.io/) to install
+  the CLI.
+- **Only for some models and options:** a Hugging Face token in `HF_TOKEN` for gated models, and an SSH client
+  and key pair (`~/.ssh/id_ed25519`, `id_ecdsa` or `id_rsa`, or `--ssh-key`) for `--ssh`, `tunnel` and `ssh`.
+
 ## Install
 
 ```bash
